@@ -3,6 +3,10 @@ services:
     build: .
     container_name: discord-support-bot
     env_file: .env
+    environment:
+      ALERT_CONFIG_PATH: /app/.env
+    volumes:
+      - ./.env:/app/.env:ro
     restart: unless-stopped
     logging:
       driver: json-file
