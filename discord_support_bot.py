@@ -3,7 +3,7 @@ import os
 import asyncio
 import aiohttp
 import logging
-from dotenv import load_dotenv
+from dotenv import load_dotenv, dotenv_values
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
@@ -47,9 +47,8 @@ def parse_int_env(name: str, default: int = 0) -> int:
         return default
 
 
-def parse_int_list_env(name: str) -> list:
-    """Parse comma-separated integer list from environment variable"""
-    value = os.getenv(name, "")
+def parse_int_list(value: str, name: str) -> list:
+    """Parse comma-separated integer list from string"""
     if not value:
         return []
 
@@ -62,6 +61,40 @@ def parse_int_list_env(name: str) -> list:
             except ValueError:
                 logger.warning(f"Skipping invalid channel ID in {name}: {item}")
     return result
+
+
+def parse_int_list_env(name: str) -> list:
+    """Parse comma-separated integer list from environment variable"""
+    return parse_int_list(os.getenv(name, ""), name)
+
+
+def reload_alert_channel_ids() -> list:
+    """Reload ALERT_CHANNEL_IDS from ALERT_CONFIG_PATH (or .env next to script), keeping last good value on error"""
+    global ALERT_CHANNEL_IDS
+    config_path = os.getenv("ALERT_CONFIG_PATH") or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), ".env"
+    )
+
+    if not os.path.isfile(config_path):
+        logger.warning(f"Alert config file not found at {config_path}; keeping previous ALERT_CHANNEL_IDS")
+        return ALERT_CHANNEL_IDS
+
+    try:
+        values = dotenv_values(config_path)
+    except Exception as e:
+        logger.warning(f"Failed to read alert config from {config_path}: {e}; keeping previous ALERT_CHANNEL_IDS")
+        return ALERT_CHANNEL_IDS
+
+    raw_value = values.get("ALERT_CHANNEL_IDS") or ""
+    parsed = parse_int_list(raw_value, "ALERT_CHANNEL_IDS")
+    if not parsed:
+        logger.warning(f"No valid ALERT_CHANNEL_IDS found in {config_path}; keeping previous ALERT_CHANNEL_IDS")
+        return ALERT_CHANNEL_IDS
+
+    if parsed != ALERT_CHANNEL_IDS:
+        logger.info(f"Reloaded ALERT_CHANNEL_IDS from {config_path}: {parsed}")
+        ALERT_CHANNEL_IDS = parsed
+    return ALERT_CHANNEL_IDS
 
 
 # Configuration with validation
@@ -280,11 +313,12 @@ async def send_sla_alert(thread_id: int, title: str, raised_by: str, team: str, 
             f"Please respond to this ticket as soon as possible."
         )
 
-        if not ALERT_CHANNEL_IDS:
+        channel_ids = reload_alert_channel_ids()
+        if not channel_ids:
             logger.warning("No alert channels configured, skipping SLA alert")
             return
 
-        for channel_id in ALERT_CHANNEL_IDS:
+        for channel_id in channel_ids:
             try:
                 channel = client.get_channel(channel_id)
                 if channel:

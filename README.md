@@ -266,6 +266,20 @@ sudo journalctl -u discord-support-bot -f
 
 ---
 
+## Updating Alert Channels Dynamically
+
+`ALERT_CHANNEL_IDS` is reloaded automatically each time an SLA alert is sent, so you can update alert channels without restarting the bot or losing pending SLA timers. If the config file is missing, unreadable, or contains no valid channel IDs, the bot keeps the last valid `ALERT_CHANNEL_IDS`.
+
+- **Locally**: Update `ALERT_CHANNEL_IDS` in `.env` (or the file specified by `ALERT_CONFIG_PATH`).
+- **Docker**: `docker-compose.yml` mounts `./config` to `/app/config` (read-only) and sets `ALERT_CONFIG_PATH=/app/config/alerts.env`. Create and edit `config/alerts.env` on the host:
+  ```bash
+  mkdir -p config
+  echo "ALERT_CHANNEL_IDS=1111111111111111111,2222222222222222222" > config/alerts.env
+  ```
+  Only `ALERT_CHANNEL_IDS` is read from `config/alerts.env`; keep secrets like `DISCORD_TOKEN` in `.env`.
+
+---
+
 ## Business Rules
 
 | Rule | Value |

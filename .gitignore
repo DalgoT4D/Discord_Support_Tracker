@@ -37,6 +37,7 @@ ENV/
 *.log
 logs/
 config.json
+config/
 
 # Temporary files
 *.tmp
