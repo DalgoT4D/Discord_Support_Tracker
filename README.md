@@ -103,6 +103,12 @@ Automated Discord bot that tracks support tickets in a forum channel and logs ev
    ALERT_CHANNEL_IDS=1111111111111111111,2222222222222222222
    ```
 
+**Updating SLA alert channels without restarting the bot**
+
+The bot re-reads `ALERT_CHANNEL_IDS` from the `.env` file whenever an SLA alert is sent. Update the comma-separated IDs and save the file; the next SLA alert will use the new list. Set the value to an empty string to disable SLA alert delivery. Invalid values or a missing configuration key are ignored, and the last valid list is retained.
+
+When running with Docker Compose, the `.env` file is mounted read-only into the container so file changes are visible to the running bot. No container restart is required for alert-channel changes.
+
 ### Step 6: Run the Bot
 
 ```bash

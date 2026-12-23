@@ -3,7 +3,7 @@ import os
 import asyncio
 import aiohttp
 import logging
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
@@ -62,6 +62,54 @@ def parse_int_list_env(name: str) -> list:
             except ValueError:
                 logger.warning(f"Skipping invalid channel ID in {name}: {item}")
     return result
+
+
+def reload_alert_channel_ids() -> list:
+    """Reload SLA alert channel IDs from the configured .env file."""
+    global ALERT_CHANNEL_IDS
+
+    config_path = os.getenv(
+        "ALERT_CONFIG_PATH",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"),
+    )
+
+    try:
+        config = dotenv_values(config_path)
+    except (OSError, UnicodeError) as exc:
+        logger.warning("Could not read alert configuration at %s: %s", config_path, exc)
+        return ALERT_CHANNEL_IDS
+
+    if "ALERT_CHANNEL_IDS" not in config:
+        logger.warning(
+            "ALERT_CHANNEL_IDS is missing from %s; keeping the last valid configuration",
+            config_path,
+        )
+        return ALERT_CHANNEL_IDS
+
+    raw_value = config["ALERT_CHANNEL_IDS"] or ""
+    updated_ids = []
+    for item in raw_value.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            channel_id = int(item)
+            if channel_id <= 0:
+                raise ValueError
+        except ValueError:
+            logger.warning(
+                "Invalid ALERT_CHANNEL_IDS value %r in %s; keeping the last valid configuration",
+                item,
+                config_path,
+            )
+            return ALERT_CHANNEL_IDS
+        updated_ids.append(channel_id)
+
+    if updated_ids != ALERT_CHANNEL_IDS:
+        ALERT_CHANNEL_IDS = updated_ids
+        logger.info("Reloaded SLA alert channel IDs: %s", ALERT_CHANNEL_IDS)
+
+    return ALERT_CHANNEL_IDS
 
 
 # Configuration with validation
@@ -280,11 +328,12 @@ async def send_sla_alert(thread_id: int, title: str, raised_by: str, team: str, 
             f"Please respond to this ticket as soon as possible."
         )
 
-        if not ALERT_CHANNEL_IDS:
+        channel_ids = reload_alert_channel_ids()
+        if not channel_ids:
             logger.warning("No alert channels configured, skipping SLA alert")
             return
 
-        for channel_id in ALERT_CHANNEL_IDS:
+        for channel_id in channel_ids:
             try:
                 channel = client.get_channel(channel_id)
                 if channel:
